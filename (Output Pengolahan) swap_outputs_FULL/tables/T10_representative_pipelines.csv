@@ -1,0 +1,13 @@
+Dataset,Famili,Model,Konfigurasi,Hiperparameter
+P-GBO,A,RF,SNV|Full,"{""max_depth"": 5, ""min_samples_leaf"": 1}"
+P-GBO,B,PLS,sg1,"{""n_components"": 8}"
+P-CO,A,kNN,Raw|Full,"{""n_neighbors"": 3, ""weights"": ""uniform""}"
+P-CO,B,RF,snv+sg1,"{""n_estimators"": 300, ""max_depth"": null}"
+P-PMO,A,LR,Raw|Full,"{""C"": 0.01}"
+P-PMO,B,RF,msc,"{""n_estimators"": 300, ""max_depth"": null}"
+B-oil,A,LR,MSC|FP,"{""C"": 0.1}"
+B-oil,B,MLP,snv,"{""hidden"": [64, 32], ""n_components"": 8}"
+B-coffee,A,LR,SG1|FP,"{""C"": 1}"
+B-coffee,B,PLS,snv,"{""n_components"": 8}"
+B-juice,A,LR,SG1|Full,"{""C"": 1}"
+B-juice,B,RF,snv+sg1,"{""n_estimators"": 300, ""max_depth"": null}"

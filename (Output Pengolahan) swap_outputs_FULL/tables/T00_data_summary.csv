@@ -1,0 +1,7 @@
+Dataset,Matriks,Spektra,Kanal,Rentang_cm1,Murni,Teradulterasi,Grup_total,Grup_murni,Grup_adulterasi,Level_adulteran,Merek
+P-GBO,patchouli + gurjun balsam oil,125,1816,499-4000,25,100,41,21,20,"0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10",-
+P-CO,patchouli + castor oil,125,1816,499-4000,25,100,41,21,20,"0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10",-
+P-PMO,patchouli + palm oil,125,1816,499-4000,25,100,41,21,20,"0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10",-
+B-oil,olive oil + sunflower oil,352,1762,600-3996,102,250,55,5,50,"3, 6, 9, 12, 15, 18, 21, 24, 27, 30",5
+B-coffee,coffee + malt flour,405,1762,600-3996,152,253,55,5,50,"5, 10, 15, 20, 25, 30, 35, 40, 45, 50",5
+B-juice,orange juice + apple juice,413,1762,600-3996,162,251,55,5,50,"5, 10, 15, 20, 25, 30, 35, 40, 45, 50",5
