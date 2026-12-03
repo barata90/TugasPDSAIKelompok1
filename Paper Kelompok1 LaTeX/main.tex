@@ -1,0 +1,460 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\hypersetup{pdftitle={Separating Algorithm Effects from Dataset Effects: A Leakage-Free Method-Swap Benchmark of Machine Learning and Deep Learning Pipelines for ATR-FTIR Adulteration Detection},
+pdfauthor={Amrin Barata, Khaidir Hasan},
+pdfkeywords={ATR-FTIR, adulteration detection, data leakage, grouped cross-validation, Kolmogorov-Arnold network}}
+
+\newcommand{\wn}{cm$^{-1}$}
+\newcommand{\cotwo}{CO$_2$}
+\newcommand{\R}{R$^2$}
+\renewcommand{\algorithmicrequire}{\textbf{Input:}}
+\renewcommand{\algorithmicensure}{\textbf{Output:}}
+
+\begin{document}
+
+\title{Separating Algorithm Effects from Dataset Effects: A Leakage-Free Method-Swap Benchmark of Machine Learning and Deep Learning Pipelines for ATR-FTIR Adulteration Detection}
+
+\author{\IEEEauthorblockN{Amrin Barata}
+\IEEEauthorblockA{\textit{Faculty of Mathematics} \\
+\textit{and Natural Sciences}\\
+\textit{Universitas Syiah Kuala}\\
+Banda Aceh, Indonesia \\
+amrinbarata@mhs.usk.ac.id}
+\and
+\IEEEauthorblockN{Khaidir Hasan}
+\IEEEauthorblockA{\textit{Faculty of Mathematics} \\
+\textit{and Natural Sciences}\\
+\textit{Universitas Syiah Kuala}\\
+Banda Aceh, Indonesia \\
+khaidir\_hasan@mhs.usk.ac.id}
+}
+
+\maketitle
+
+\begin{abstract}
+Machine learning studies of infrared spectra for adulteration detection usually test one pipeline on one data family, so a reported gain cannot be attributed to the algorithm rather than to the data or the validation protocol. We examine this for two recent ATR-FTIR studies with opposite designs: a classification-first framework that tunes classical learners over twelve preprocessing and spectral-domain combinations for patchouli oil (Framework A), and a regression-first framework that predicts the authentic fraction with PLS, SVR, random forest, an MLP, a 1D-CNN and a Kolmogorov--Arnold network for olive oil, coffee and orange juice (Framework B). We swap the methods. Both frameworks run on all six datasets under the same group-stratified outer folds (5 folds $\times$ 2 repeats), and every preprocessing reference, scaler, hyperparameter and detection threshold is fitted inside the training folds. Framework A gives the higher mean F1 on four of six datasets, yet none of the 18 family-level comparisons survives Holm correction of the Nadeau--Bengio corrected $t$-test (smallest adjusted $p = 0.271$), and across ten models the Nemenyi test separates only logistic regression from SVR. Seven stress tests show that the frameworks fail in different ways. Framework A keeps recall on unseen low adulteration levels (0.75 against 0.03 on gurjun balsam oil), Framework B transfers better to an unseen adulterant (four of six pairs), and a shift of two to four wavenumber channels degrades both. SHAP and occlusion show that Framework A's best model on one dataset relies on the atmospheric \cotwo{} band. The protocol required 840 model--fold fits, 9.3~h of wall-clock time and 36.8 process-hours, and the 1D-CNN cost about 660 times more than PLS per fold with no gain in accuracy. Under leakage-free evaluation the two frameworks are statistically indistinguishable in average detection performance; their differences appear in failure modes, shortcut reliance and cost.
+\end{abstract}
+
+\begin{IEEEkeywords}
+ATR-FTIR spectroscopy, adulteration detection, data leakage, grouped cross-validation, Kolmogorov--Arnold network, model comparison, shortcut learning, computational cost
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Food and essential-oil fraud is often economically motivated: a cheaper material is mixed into a valuable one in proportions that a buyer cannot see \cite{moore2012}. Fourier-transform infrared (FTIR) spectroscopy with attenuated total reflectance (ATR) sampling suits routine screening because it needs little sample preparation and records the whole mid-infrared spectrum in one measurement \cite{rodriguez2011}. A spectrum has well over a thousand strongly correlated channels, and the adulterant signal at low levels is small, so the decision rule is learned from data with chemometric or machine learning (ML) models \cite{wold2001,rinnan2009}. Patchouli oil, an essential oil of economic importance in Indonesia, is a typical target: it is diluted with cheaper oils such as gurjun balsam, castor and palm oil \cite{sufriadi2023,fahmi2020,sufriadi2026}.
+
+Two studies published in 2026 apply ML to ATR-FTIR adulteration data with opposite designs. Sufriadi et al. \cite{sufriadi2026} (Article A, Framework A in this paper) treat detection as binary classification. They screen four classical classifiers over six preprocessing options and two spectral domains and report F1 between 0.967 and 1.000 for three patchouli adulterants. Batayhi et al. \cite{batayhi2026} (Article B, Framework B) first regress the authentic fraction of olive oil, coffee and orange juice and then threshold it. They compare a Kolmogorov--Arnold network (KAN) \cite{liu2025kan} with five benchmark models, report cross-validated KAN \R{} of 0.855, 0.927 and 0.686, and conclude that the KAN is competitive without being dominant.
+
+Reading the two articles side by side invites a comparison that neither supports. Each framework was evaluated only on its own data, with its own folds and its own selection rules, so a difference between reported scores mixes the effect of the algorithm with that of the dataset and the validation protocol. Spectral data add a further risk. Replicate scans of one physical sample are strongly correlated, and if they fall on both sides of a split the score measures recognition of that sample rather than generalization \cite{esbensen2010,kaufman2012,kapoor2023}.
+
+This project tests whether the gap between the two frameworks persists when both see the same data under the same leakage-free protocol. It is an application study with a methodological contribution: it proposes no new learner and instead builds a controlled comparison of existing ones, with the following contributions.
+\begin{itemize}
+\item A $2\times2$ method-swap design (Fig.~\ref{fig:design}) in which both frameworks run on all six datasets with identical grouped outer folds and every data-dependent step learned inside the training fold. It yields 840 model--fold records for ten detection models and four regression adaptations.
+\item A statistical comparison that accounts for overlapping training sets (corrected resampled $t$-test with Holm correction; Friedman and Nemenyi tests across datasets), with cluster-bootstrap intervals and a group permutation test as chance baselines.
+\item Seven stress tests and two interpretability analyses that expose failure modes hidden by average scores, including a shortcut on the atmospheric \cotwo{} band.
+\item A measured account of computational cost per model and for the whole protocol.
+\end{itemize}
+The first author is a co-author of Article A. To limit this conflict of interest, both frameworks share the folds, the rule that selects each family's representative model and the stress tests; Framework B follows the public code of Article B \cite{batayhi2026code}; and all code and outputs are public (Appendix~\ref{app:code}).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  cell/.style={draw, rounded corners=2pt, minimum width=2.75cm, minimum height=1.05cm, align=center, font=\footnotesize},
+  hdr/.style={font=\footnotesize\bfseries, align=center}]
+\node[cell, fill=blue!8]   at (0,0)     {Native A\\(reported in \cite{sufriadi2026})};
+\node[cell, fill=orange!14] at (2.95,0)  {Swap: A on food data\\(new)};
+\node[cell, fill=blue!14]  at (0,-1.3)  {Swap: B on patchouli\\(new)};
+\node[cell, fill=orange!8] at (2.95,-1.3){Native B\\(reported in \cite{batayhi2026})};
+\node[hdr] at (0,0.8)    {Patchouli data (P)};
+\node[hdr] at (2.95,0.8) {Food data (B)};
+\node[hdr, anchor=east] at (-1.5,0)    {Frame-\\work A};
+\node[hdr, anchor=east] at (-1.5,-1.3) {Frame-\\work B};
+\node[draw, dashed, rounded corners=2pt, font=\scriptsize, align=center, text width=7.3cm, anchor=north] at (0.8,-2.05)
+ {Same grouped outer folds for all cells: 5 folds $\times$ 2 repeats, seed 42. Preprocessing, scaling, PLS front-ends, hyperparameters and thresholds are fitted on training folds only.};
+\end{tikzpicture}
+\caption{The $2\times2$ method-swap design. The diagonal cells reproduce each article; the off-diagonal cells are new. All four cells use the same outer folds per dataset.}
+\label{fig:design}
+\end{figure}
+
+\section{Related Work}
+
+\subsection{Chemometrics for FTIR adulteration}
+Partial least squares (PLS) regression and its discriminant variant (PLS-DA) remain the default calibration tools for spectra because they handle many collinear variables with few samples \cite{wold2001}. Scatter and baseline effects are usually removed before modelling with the standard normal variate (SNV) \cite{barnes1989}, multiplicative scatter correction (MSC) \cite{geladi1985} or Savitzky--Golay (SG) derivatives \cite{savitzky1964}; Rinnan et al. \cite{rinnan2009} review how this choice changes a model. For patchouli oil, PLS-DA on FTIR spectra has separated authentic from adulterated oil \cite{sufriadi2023}, and ATR-FTIR with multivariate calibration has quantified the adulterant \cite{fahmi2020}.
+
+\subsection{Machine learning and deep learning for spectra}
+Random forests (RF) \cite{breiman2001}, gradient boosting (GB) \cite{friedman2001}, support vector regression (SVR) \cite{smola2004} and k-nearest neighbours (kNN) are now common alternatives to PLS. A shallow convolutional neural network (CNN) reached accuracy comparable to or higher than standard chemometric classifiers on several vibrational datasets while needing less preprocessing \cite{acquarelli2017}. KANs replace fixed activations with learnable univariate spline functions on the edges of the network, so a trained model can be read as a set of one-dimensional functions \cite{liu2025kan}. Article B applies KANs to ATR-FTIR data from three food matrices and compares them with PLS, SVR, RF, a multilayer perceptron (MLP) and a 1D-CNN \cite{batayhi2026}.
+
+\subsection{Validation and leakage}
+Esbensen and Geladi \cite{esbensen2010} and Westad and Marini \cite{westad2015} argue that validation must respect the sampling hierarchy, so replicates of one physical sample belong to the same split. Kaufman et al. \cite{kaufman2012} define leakage as information used in training that would not be available at prediction time, and Kapoor and Narayanan \cite{kapoor2023} trace inflated results across many ML-based studies to leakage, including preprocessing fitted on the whole dataset. Tuning hyperparameters on the folds used for reporting adds an optimistic bias that nested cross-validation (CV) removes \cite{varma2006,cawley2010}.
+
+\subsection{Comparing learners}
+CV folds share training data, so a plain paired $t$-test over folds understates the variance. Nadeau and Bengio \cite{nadeau2003} proposed a corrected variance term, and Bouckaert and Frank \cite{bouckaert2004} showed that the replicability of such tests depends on the sampling scheme. For several models over several datasets, Dem\v{s}ar \cite{demsar2006} recommends the Friedman rank test \cite{friedman1937} with the Nemenyi post hoc test, and Benavoli et al. \cite{benavoli2017} argue for Bayesian alternatives. Holm's procedure controls the family-wise error rate over multiple comparisons \cite{holm1979}. For imbalanced binary problems the Matthews correlation coefficient (MCC) is more informative than F1 or accuracy \cite{chicco2020}. Permutation tests \cite{ojala2010} and the cluster bootstrap \cite{field2007} give chance baselines and intervals that respect grouped data. A model can also reach a high score through a shortcut, a feature that correlates with the label in the data at hand but is unrelated to the task \cite{geirhos2020}; occlusion \cite{zeiler2014} and SHAP values \cite{lundberg2017,lundberg2020} are standard ways to look for one.
+
+\subsection{Gap}
+Within-paper comparisons, including those in Articles A and B, hold the dataset fixed and vary the model. In the literature we reviewed we found no study that swaps a classification-first classical pipeline and a regression-first neural pipeline across each other's datasets under identical grouped folds. Average-score comparisons in this area also rarely come with tests that correct for fold overlap, stress tests, shortcut checks or a report of computing cost. This project addresses that gap for the two frameworks.
+
+\section{Data and Problem Formulation}
+
+\begin{table}[t]
+\centering
+\caption{Datasets. Groups are physical samples; replicate spectra of a group never cross a fold boundary.}
+\label{tab:data}
+\setlength{\tabcolsep}{3pt}
+\footnotesize
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Dataset & Matrix + adulterant & Spectra & Groups & Levels (\%) \\
+ & & pure/adult. & pure/adult. & \\
+\midrule
+P-GBO & patchouli + gurjun balsam & 25/100 & 21/20 & 0.5--10 \\
+P-CO & patchouli + castor oil & 25/100 & 21/20 & 0.5--10 \\
+P-PMO & patchouli + palm oil & 25/100 & 21/20 & 0.5--10 \\
+B-oil & olive + sunflower oil & 102/250 & 5/50 & 3--30 \\
+B-coffee & coffee + malt flour & 152/253 & 5/50 & 5--50 \\
+B-juice & orange + apple juice & 162/251 & 5/50 & 5--50 \\
+\bottomrule
+\multicolumn{5}{@{}p{0.96\columnwidth}@{}}{\scriptsize P: 1816 channels, 4000--499 \wn{}, levels in steps of 0.5\%. B: 1762 channels, 3996--600 \wn{}, ten levels per matrix, five brands.}
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:data} lists the six datasets and Fig.~\ref{fig:spectra} shows their mean spectra. The three patchouli datasets (prefix P) come from Article A. Each file holds a certified reference material (5 spectra, one group), 20 spectra of authentic patchouli oil (each its own group) and binary mixtures at 20 levels from 0.5 to 10\% v/v with five aliquots per level (one group per level). In the gurjun balsam file two blocks carry the label PGBO14, and the second sits at the position of the 7.5\% level. We assign it by position, which the regression target requires, so P-GBO has 41 groups against 40 in Article A. The three food datasets (prefix B) are the public data of Article B \cite{batayhi2026code}, recorded on five brands per matrix at eleven levels including 0\%, which gives 55 physical samples per dataset. Grouping and label corrections follow the official code.
+
+Each spectrum $\mathbf{x}\in\mathbb{R}^p$ carries a group label $g$, an adulterant level $c$ in \%, a binary label $y_b=\mathbf{1}[c>0]$ (adulterated is positive) and an authentic fraction $y_r=100-c$. Detection of $y_b$ is the primary task and quantification of $y_r$ the secondary one. The pure class is the minority in every dataset (20\% of spectra for patchouli and 29--39\% for the foods).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/spectra.pdf}
+\caption{Mean ATR-FTIR spectrum of each dataset (min--max scaled and offset). Shaded: the fingerprint region used by Framework A's FP domain and the atmospheric \cotwo{} band at 2400--2280 \wn{}.}
+\label{fig:spectra}
+\end{figure}
+
+\section{Methods}
+
+\subsection{Framework A: classification first}
+Each training fold is preprocessed with one of six options (raw, SNV, MSC, first or second SG derivative with window 11 and polynomial order 3, or min--max scaling), applied either to the full spectrum or to the fingerprint region 1800--600 \wn{} (FP), and then standardized. Four classifiers from scikit-learn \cite{pedregosa2011} follow: logistic regression (LR), kNN, RF and GB. Article A reports all twelve preprocessing--domain combinations as a heatmap. A head-to-head comparison needs one prediction per fold, so for each classifier we choose the combination inside the training fold by inner group-stratified 3-fold CV with default hyperparameters, scored by F1 (RF and GB use 200 and 100 trees in this screening step). We then tune hyperparameters with a grid search on the same inner folds (Table~\ref{tab:grids}); the final RF and GB use 300 and 200 trees. The predicted probability of the adulterated class is the score for ROC-AUC and PR-AUC.
+
+\subsection{Framework B: regression first}
+The model predicts $y_r$, and preprocessing is chosen inside the training fold among SNV, the first SG derivative (window 11, order 2), SNV followed by that derivative, and MSC. The selection uses a 12-component PLS proxy scored by \R{} under repeated group-stratified CV (3 repeats $\times$ 5 folds). PLS and a 1D-CNN read the full preprocessed spectrum; SVR with an RBF kernel, RF, an MLP and the KAN read the scores of a PLS front-end fitted on the training fold. Hyperparameters are tuned by inner group-stratified 3-fold CV on \R{} over the grids of the public code \cite{batayhi2026code}. Neural models are trained in PyTorch \cite{paszke2019}; the KAN uses pykan 0.2.8 with one hidden layer of width 3, grid size 5, spline order 3, Adam (learning rate 0.005, batch 128), regularization $\lambda=0.001$ and 300 steps. A spectrum is flagged as adulterated when $\hat{y}_r<\tau$. The threshold $\tau$ is scanned on the training fold with inner-CV PLS predictions to maximize F1, over a range set by the levels of each dataset with a step of 0.5\% (0.25\% for patchouli, whose lowest level is 0.5\%).
+
+\subsection{A-reg: regression counterparts of Framework A}
+To compare quantification on equal terms we add A-reg, our own adaptation that is not part of Article A. The regression counterparts of the four learners (Ridge in place of LR, kNN-R, RF-R and GB-R) predict $y_r$ with the preprocessing--domain combination selected for the corresponding classifier and are tuned on \R{}.
+
+\subsection{Evaluation protocol and leakage control}
+All models share the same outer splits: group-stratified 5-fold CV repeated twice with seed 42, which gives $J=10$ outer folds per dataset. The splitter keeps every group within one fold and balances pure and adulterated groups across folds. For the patchouli data each test fold holds 4--5 pure and 4 adulterated groups. For the food data it holds 1 pure and 10 adulterated groups, so at least four pure groups remain for training. No choice uses the outer test fold: the MSC reference spectrum, scalers, PLS front-ends, preprocessing choices, hyperparameters and thresholds are all fitted on the training fold (Algorithm~\ref{alg:fold}). For each family and dataset, the representative model is the one with the highest mean outer F1, and the same rule applies to both families.
+
+\begin{algorithm}[t]
+\caption{One outer fold of the method-swap protocol}
+\label{alg:fold}
+\footnotesize
+\begin{algorithmic}[1]
+\Require training indices $\mathcal{T}$, test indices $\mathcal{S}$, groups $g$, labels $y_b$, $y_r$
+\State $\mathcal{I}\gets$ group-stratified 3-fold split of $\mathcal{T}$
+\For{$m\in\{\text{LR},\text{kNN},\text{RF},\text{GB}\}$} \Comment{A}
+  \State $(q^*,D^*)\gets\arg\max_{q,D}$ mean F1 of $m$ (defaults) on $\mathcal{I}$
+  \State $\theta^*\gets$ grid search of $m$ on $\mathcal{I}$ with $(q^*,D^*)$, F1
+  \State fit on $\mathcal{T}$; predict label and score on $\mathcal{S}$
+  \State A-reg: grid search of the regressor of $m$ on $\mathcal{I}$, \R{}; predict $y_r$
+\EndFor
+\State $q^*\gets\arg\max_q$ \R{} of PLS(12) under $3\times5$ grouped CV on $\mathcal{T}$ \Comment{B}
+\State $\tau\gets\arg\max_\tau$ mean F1 of $\mathbf{1}[\hat{y}_r<\tau]$, PLS(12) on $\mathcal{I}$
+\For{$m\in\{\text{PLS},\text{SVR},\text{RF},\text{MLP},\text{CNN},\text{KAN}\}$}
+  \State $\theta^*\gets\arg\max_\theta$ mean \R{} on $\mathcal{I}$; fit on $\mathcal{T}$
+  \State predict $\hat{y}_r$ on $\mathcal{S}$; $\hat{y}_b\gets\mathbf{1}[\hat{y}_r<\tau]$
+\EndFor
+\Ensure predictions for $\mathcal{S}$ (first use of $\mathcal{S}$)
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Metrics}
+Detection metrics are accuracy, balanced accuracy, precision, recall, specificity, F1, MCC, Cohen's kappa, ROC-AUC and PR-AUC, with F1 and MCC as primary metrics. Because adulterated spectra are the majority, F1 is lenient towards a detector that flags nearly everything, whereas MCC uses all four cells of the confusion matrix \cite{chicco2020}:
+\begin{equation}
+\mathrm{MCC}=\frac{TP\cdot TN-FP\cdot FN}{\sqrt{P\,N\,\hat{P}\,\hat{N}}},
+\end{equation}
+where $P=TP+FN$ and $N=TN+FP$ are the true class sizes and $\hat{P}=TP+FP$ and $\hat{N}=TN+FN$ the predicted ones.
+Quantification metrics are \R{}, the root mean squared error of prediction (RMSEP), the mean absolute error, the ratio of performance to deviation $\mathrm{RPD}=\mathrm{SD}(y_r)/\mathrm{RMSEP}$ and the bias.
+
+\subsection{Statistical tests}
+Within each dataset we compare the two family representatives on F1 and MCC, and the best B regressor with the best A-reg regressor on \R{}. With per-fold differences $d_j$, mean $\bar{d}$ and variance $\hat\sigma_d^2$, the corrected resampled $t$-test \cite{nadeau2003} is
+\begin{equation}
+t=\bar{d}\Big/\sqrt{\left(\tfrac{1}{J}+\tfrac{n_{\mathrm{te}}}{n_{\mathrm{tr}}}\right)\hat\sigma_d^2},\qquad \mathrm{df}=J-1=9,
+\end{equation}
+and Holm's correction \cite{holm1979} is applied over the three comparisons of each dataset (18 in total). Across datasets the ten detection models are ranked within each dataset and compared with the Friedman test \cite{friedman1937}. The Nemenyi critical difference is $\mathrm{CD}=q_\alpha\sqrt{k(k+1)/(6N)}$ with $k=10$ models and $N=6$ datasets, which gives $\mathrm{CD}=5.53$ at $\alpha=0.05$ \cite{demsar2006}.
+
+\subsection{Stress tests}
+R1 uses the out-of-fold predictions of the main protocol. R2--R7 use one frozen representative pipeline per family and dataset: the family's best model with the configuration and hyperparameters selected most often across the outer folds (Table~\ref{tab:reps}). Pipelines are not re-tuned, except that Framework B re-selects its threshold on each training set because the threshold is part of its method.
+\begin{itemize}
+\item \textbf{R1}, cluster bootstrap: 95\% intervals from 2000 resamples of groups over the pooled out-of-fold predictions of the first repeat \cite{field2007}.
+\item \textbf{R2}, group permutation: authentic fractions are permuted across groups 99 times and the pipeline is re-evaluated by grouped 5-fold CV; $p=(1+\#\{\mathrm{F1}_{\pi}\geq\mathrm{F1}\})/100$ \cite{ojala2010}.
+\item \textbf{R3}, leave-low-level-out: the lowest levels (0.5--2\% for patchouli; 3 and 6\% for oil; 5 and 10\% for coffee and juice) and 20\% of the pure groups are removed from training; recall on the held-out low levels, three seeds.
+\item \textbf{R4}, domain shift: leave-one-brand-out for the food data and cross-adulterant transfer for patchouli (train on mixtures with one adulterant, test on mixtures with another).
+\item \textbf{R5}, cross-preprocessing: train with preprocessing $q$, test with $q'\neq q$ over the six options of Framework A.
+\item \textbf{R6}, repeated grouped and stratified 70/30 hold-out, ten seeds.
+\item \textbf{R7}, test-time perturbation: Gaussian noise (0.2--2\% of the spectral SD), baseline offset (1--10\% of the mean absolute absorbance), multiplicative scaling (2--10\%) and a wavenumber shift of 1, 2 or 4 channels (about 1.9 \wn{} per channel).
+\end{itemize}
+
+\subsection{Interpretability}
+Region occlusion replaces the test-fold columns of one chemical region with the training-fold mean and records the drop in F1 \cite{zeiler2014}. We use eight regions (O--H 3600--3100, C--H stretch 3100--2800, \cotwo{} 2400--2280, C=O 1800--1680, C=C/H$_2$O 1680--1500, C--H bend 1500--1300, C--O 1300--1000 and skeletal 1000--600 \wn{}) and the five folds of the first repeat. The test applies equally to both families. For the GB classifier of Framework A we also compute SHAP values with TreeExplainer on the test folds, as in Article A \cite{lundberg2017,lundberg2020}.
+
+\section{Computational Complexity}
+
+\begin{table*}[t]
+\centering
+\caption{Computational cost. Per-fit cost in big-O form ($n$ training spectra, $p$ channels, $a$ PLS components, $T$ trees, $d$ tree depth, $E$ epochs, $w$ network weights, $c$ convolution channels, $k$ kernel width, $S$ optimizer steps, $b$ batch size, $G$ spline grid size). Fits per outer fold include screening, grid search and the final refit. Times are wall-clock seconds per outer fold, including tuning, on one CPU worker; process-hours are summed over 60 folds (6 datasets $\times$ 10).}
+\label{tab:cost}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llccccl@{}}
+\toprule
+Model & Dominant per-fit cost & Fits/fold & Mean s & Median s & Process-h & Main cost driver \\
+\midrule
+A:LR & $O(\text{iter}\cdot np)$ & 49 & 2.07 & 1.68 & 0.03 & 12-combination screening \\
+A:kNN & $O(n_{\mathrm{te}}\,np)$ at prediction & 61 & 0.75 & 0.74 & 0.01 & distance computation \\
+A:RF & $O(T\sqrt{p}\,n\log n)$ & 55 & 62.1 & 58.0 & 1.03 & 200--300 trees on full spectra \\
+A:GB & $O(T d\,p\,n\log n)$ & 49 & 398 & 263 & 6.64 & sequential trees, all $p$ features per split \\
+A-reg:Ridge & $O(np\min(n,p))$ & 13 & 0.13 & 0.11 & $<$0.01 & closed form \\
+A-reg:kNN-R & $O(n_{\mathrm{te}}\,np)$ at prediction & 25 & 0.17 & 0.15 & $<$0.01 & distance computation \\
+A-reg:RF-R & $O(T p\,n\log n)$ & 19 & 571 & 360 & 9.51 & all $p$ features per split (regressor default) \\
+A-reg:GB-R & $O(T d\,p\,n\log n)$ & 13 & 366 & 237 & 6.11 & sequential trees \\
+B:PLS & $O(a\,np)$ & 13 & 1.01 & 0.99 & 0.02 & NIPALS iterations \\
+B:SVR & $O(n^2 a)$ to $O(n^3)$ & 19 & 1.66 & 1.64 & 0.03 & kernel on 12 PLS scores \\
+B:RF & $O(T a\,n\log n)$ & 10 & 15.5 & 14.9 & 0.26 & 300 trees on 12 PLS scores \\
+B:MLP & $O(E\,n\,w)$ & 19 & 51.2 & 48.9 & 0.85 & 200 epochs \\
+B:CNN & $O(E\,n\,p\,c\,k)$ & 19 & 664 & 579 & 11.07 & 150 epochs on full spectra \\
+B:KAN & $O(S\,b\,w\,(G+3))$ & 10 & 76.4 & 73.5 & 1.27 & 300 spline-network steps \\
+\bottomrule
+\multicolumn{7}{@{}p{0.98\textwidth}@{}}{\scriptsize Framework B also fits 63 PLS models per fold for preprocessing (60) and threshold (3) selection; this shared time is not attributed to any model. Fits/fold: A classifiers $12\times3$ screening $+$ grid$\times3+1$; A-reg and B models grid$\times3+1$.}
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:cost} gives the asymptotic cost of one fit, the number of fits per outer fold and the measured time. The asymptotic forms are standard textbook bounds for each learner; the measured times decide the practical ranking. The main protocol produced 840 model--fold records ((4 A + 4 A-reg + 6 B models) $\times$ 6 datasets $\times$ 10 folds). Run with four joblib workers over 120 fold tasks on a 4-core laptop (Python 3.11.14, scikit-learn 1.6.1, PyTorch 2.9.1), it took 556.0 min (9.3~h) of wall-clock time. The summed per-model time is 36.84 process-hours (A 7.72~h, A-reg 15.63~h, B 13.50~h), which fills 99.4\% of the four workers' 37.07 available hours, so the parallel schedule left almost no idle time. The stress tests, native reproductions and interpretability analyses come on top of this figure.
+
+Four observations follow from Fig.~\ref{fig:cost} and Table~\ref{tab:cost}. (i) The per-fold cost spans more than three orders of magnitude, from 0.13~s (Ridge) to 664~s (CNN). The CNN costs 659 times more than PLS per fold, yet its mean F1 rank is 8th of 10 and it is never the best B model. (ii) For Framework A the cost lies in the configuration search, not the final model: LR needs 49 fits per fold and still finishes in about 2~s. GB needs the same number of fits, but each scans all $p$ channels at every split of 100--200 sequential trees. (iii) A-reg:RF-R is nine times slower than A:RF even with fewer fits, because scikit-learn's random forest regressor considers all $p$ features per split by default whereas the classifier considers $\sqrt{p}$. (iv) Framework B moves the cost of high dimension into the PLS front-end. RF, SVR, MLP and KAN work on at most 16 scores, which is why B:RF needs 15.5~s per fold against 62.1~s for A:RF, with fewer fits and at most 12 input variables per split. The KAN costs about 1.5 times as much as the MLP of similar size.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/cost.pdf}
+\caption{Wall-clock time per outer fold, including all tuning, for each model over 60 folds. Labels give the median. Blue: Framework A; light blue: A-reg; orange: Framework B.}
+\label{fig:cost}
+\end{figure}
+
+\section{Experiments and Results}
+
+\subsection{Baselines and reproduction check}
+Three kinds of baseline frame the results. The first is native reproduction, each framework on its own data under its original protocol. With Article A's headline setting (raw or SNV, full spectrum, default hyperparameters) our grouped-CV F1 ranges are 0.944--1.000 for P-GBO, 0.978 for P-CO and 0.978--1.000 for P-PMO, against reported values of 0.967--1.000, 0.978 and 1.000 \cite{sufriadi2026}. The best cell of the full 48-cell heatmap reaches F1 of 1.000 for P-GBO and P-PMO and 0.989 for P-CO. Under Article B's grouped 70/30 hold-out the KAN reaches \R{} of 0.850, 0.974 and 0.749 for oil, coffee and juice; under our ten outer folds it reaches $0.846\pm0.126$, $0.968\pm0.012$ and $0.770\pm0.101$. Article B reports $0.855\pm0.061$, $0.927\pm0.047$ and $0.686\pm0.373$ \cite{batayhi2026}. Both reimplementations therefore fall within the reported spread; the remaining differences are consistent with different folds, grid sizes and the PGBO14 correction. The second baseline is the simplest model of each family, LR for A and PLS for B, which more complex models must beat. The third is chance: the group permutation test (R2) gives the score expected when the labels carry no information.
+
+\subsection{Detection}
+
+\begin{table*}[t]
+\centering
+\caption{Detection: best model per family (mean $\pm$ SD over 10 outer folds). The configuration is the one selected most often across folds. $p_{\mathrm{Holm}}$: corrected resampled $t$-test with Holm correction within each dataset. Bold: higher mean.}
+\label{tab:det}
+\footnotesize
+\begin{tabular}{@{}llccllcccc@{}}
+\toprule
+ & \multicolumn{3}{c}{Framework A} & & \multicolumn{3}{c}{Framework B} & \multicolumn{2}{c}{$p_{\mathrm{Holm}}$} \\
+\cmidrule(lr){2-4}\cmidrule(lr){6-8}\cmidrule(l){9-10}
+Dataset & Model (config) & F1 & MCC & & Model (prep) & F1 & MCC & F1 & MCC \\
+\midrule
+P-GBO & RF (SNV, Full) & \textbf{1.000 $\pm$ 0.000} & \textbf{1.000 $\pm$ 0.000} & & PLS (SG1) & 0.974 $\pm$ 0.047 & 0.912 $\pm$ 0.145 & 1.000 & 1.000 \\
+P-CO & kNN (Raw, Full) & \textbf{0.978 $\pm$ 0.047} & \textbf{0.910 $\pm$ 0.191} & & RF (SNV+SG1) & 0.947 $\pm$ 0.090 & 0.768 $\pm$ 0.350 & 0.539 & 0.539 \\
+P-PMO & LR (Raw, Full) & \textbf{1.000 $\pm$ 0.000} & \textbf{1.000 $\pm$ 0.000} & & RF (MSC) & 0.986 $\pm$ 0.045 & 0.968 $\pm$ 0.101 & 1.000 & 1.000 \\
+B-oil & LR (MSC, FP) & 0.938 $\pm$ 0.027 & 0.792 $\pm$ 0.096 & & MLP (SNV) & \textbf{0.946 $\pm$ 0.053} & \textbf{0.853 $\pm$ 0.120} & 1.000 & 1.000 \\
+B-coffee & LR (SG1, FP) & 0.946 $\pm$ 0.092 & 0.780 $\pm$ 0.412 & & PLS (SNV) & \textbf{0.977 $\pm$ 0.038} & \textbf{0.951 $\pm$ 0.075} & 1.000 & 1.000 \\
+B-juice & LR (SG1, Full) & \textbf{0.990 $\pm$ 0.017} & \textbf{0.974 $\pm$ 0.046} & & RF (SNV+SG1) & 0.936 $\pm$ 0.050 & 0.843 $\pm$ 0.127 & 0.271 & 0.271 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/heatmap.pdf}
+\caption{Mean detection F1 (a) and MCC (b) of all ten models on all six datasets. Rows above the black line belong to Framework A, rows below to Framework B. Outlined cells mark the best model of each family per dataset.}
+\label{fig:heatmap}
+\end{figure*}
+
+Table~\ref{tab:det} and Fig.~\ref{fig:heatmap} give the detection results. Framework A has the higher mean F1 and MCC on four datasets (P-GBO, P-CO, P-PMO and B-juice), Framework B on two (B-oil and B-coffee). The largest gaps occur on B-juice (F1 0.990 against 0.936; MCC 0.974 against 0.843) and B-coffee (MCC 0.780 against 0.951). None of the 18 comparisons is significant after Holm correction, and the smallest adjusted $p$ is 0.271 (B-juice, all three metrics). The fold-to-fold spread explains this: on B-coffee the MCC of A:LR has an SD of 0.412 over the ten folds, because each test fold holds one pure group, and misclassifying one brand changes MCC sharply. Within Framework A, LR is the representative on four datasets. Within Framework B the representative is PLS on two datasets, RF on three and the MLP on one; neither the CNN nor the KAN is selected, although the CNN ties PLS on B-coffee F1 to three decimals.
+
+Across datasets the Friedman test rejects equal mean ranks for F1 ($\chi^2=18.49$, $p=0.030$) and MCC ($\chi^2=17.15$, $p=0.047$). With $\mathrm{CD}=5.53$, only the pair A:LR (mean F1 rank 3.33) and B:SVR (9.33) differs by more than the critical difference. The ranking is still informative. A:LR ranks first on both metrics and B:PLS second on MCC (4.17); the tree ensembles follow (4.42--4.75 on F1); and the neural models rank 7th to 9th on F1 (MLP 5.67, CNN 6.67, KAN 7.17).
+
+\subsection{Quantification}
+
+\begin{table}[t]
+\centering
+\caption{Quantification of the authentic fraction: best B model against best A-reg model (\R{} mean $\pm$ SD; RMSEP in percentage points).}
+\label{tab:reg}
+\footnotesize
+\setlength{\tabcolsep}{1.8pt}
+\begin{tabular}{@{}lllcllcc@{}}
+\toprule
+Dataset & B & \R{} & RMSEP & A-reg & \R{} & RMSEP & $p_{\mathrm{Holm}}$\\
+\midrule
+P-GBO & PLS & \textbf{0.990$\pm$0.006} & 0.30 & Ridge & 0.891$\pm$0.212 & 0.71 & 1.000\\
+P-CO & PLS & \textbf{0.973$\pm$0.013} & 0.50 & Ridge & 0.924$\pm$0.058 & 0.79 & 0.504\\
+P-PMO & PLS & 0.981$\pm$0.023 & 0.38 & Ridge & \textbf{0.990$\pm$0.006} & 0.30 & 1.000\\
+B-oil & MLP & \textbf{0.886$\pm$0.040} & 3.39 & Ridge & 0.873$\pm$0.048 & 3.59 & 1.000\\
+B-coffee & PLS & \textbf{0.978$\pm$0.005} & 2.53 & Ridge & 0.973$\pm$0.007 & 2.82 & 0.713\\
+B-juice & MLP & \textbf{0.805$\pm$0.055} & 7.59 & GB-R & 0.731$\pm$0.116 & 8.78 & 0.271\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:reg} compares quantification. Framework B's best regressor has the higher mean \R{} on five datasets and A-reg only on P-PMO. PLS is the best B regressor on four datasets and the MLP on two. No difference is significant after Holm correction. The gap is widest where A-reg is unstable: Ridge on P-GBO has an \R{} SD of 0.212 across folds against 0.006 for PLS. The CNN is unusable on P-GBO (\R{} $=-0.138\pm2.346$), where a few folds produce very poor predictions from about 100 training spectra and 1816 channels. The KAN reaches \R{} between 0.707 and 0.968 across the six datasets and is never the best B regressor.
+
+\subsection{Stress tests}
+
+\begin{table}[t]
+\centering
+\caption{Stress tests of the representative pipelines. R2: permutation $p$; R3: recall on unseen lowest levels; R4: mean recall on unseen adulterants (P) or mean leave-one-brand-out F1 (B); R5: mean F1 drop under preprocessing mismatch; R6: minimum MCC over ten hold-outs; R7: worst F1 under perturbation. Bold: better family.}
+\label{tab:stress}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+Dataset & Fam. & R2 $p$ & R3 & R4 & R5 drop & R6 MCC & R7 F1 \\
+\midrule
+\multirow{2}{*}{P-GBO} & A & 0.01 & \textbf{0.75} & \textbf{0.76} & 0.40 & \textbf{1.00} & \textbf{1.00}\\
+ & B & 0.01 & 0.03 & 0.60 & \textbf{0.18} & 0.50 & 0.48\\
+\multirow{2}{*}{P-CO} & A & 0.01 & \textbf{1.00} & 0.68 & \textbf{0.24} & \textbf{0.65} & 0.60\\
+ & B & 0.01 & 0.25 & \textbf{0.91} & 0.29 & 0.59 & \textbf{0.92}\\
+\multirow{2}{*}{P-PMO} & A & 0.01 & \textbf{1.00} & 0.08 & 0.42 & \textbf{1.00} & \textbf{0.97}\\
+ & B & 0.01 & 0.92 & \textbf{0.65} & \textbf{0.17} & 0.63 & 0.96\\
+\multirow{2}{*}{B-oil} & A & 0.64 & \textbf{0.55} & 0.95 & \textbf{0.39} & \textbf{0.70} & 0.28\\
+ & B & 0.68 & 0.33 & 0.95 & 0.54 & 0.66 & \textbf{0.83}\\
+\multirow{2}{*}{B-coffee} & A & 0.01 & \textbf{0.37} & \textbf{0.99} & 0.53 & 0.77 & \textbf{0.88}\\
+ & B & 0.01 & 0.32 & 0.98 & \textbf{0.50} & \textbf{0.80} & 0.84\\
+\multirow{2}{*}{B-juice} & A & \textbf{0.01} & \textbf{0.99} & \textbf{0.97} & 0.57 & \textbf{0.53} & 0.76\\
+ & B & 0.60 & 0.87 & 0.91 & \textbf{0.48} & $-$0.10 & 0.76\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/r3r4.pdf}
+\caption{(a) R3: recall on adulteration levels never seen in training (mean $\pm$ SD over three seeds; held-out levels in brackets). (b) R4: recall of patchouli models on mixtures with an adulterant absent from training.}
+\label{fig:r3r4}
+\end{figure}
+
+Table~\ref{tab:stress} and Fig.~\ref{fig:r3r4} summarize the seven stress tests.
+
+\textit{R1, intervals.} Cluster-bootstrap intervals are wide wherever test folds hold few pure groups, for example MCC 0.823 [0.469, 1.000] for A:LR on B-coffee and F1 0.931 [0.866, 0.975] for A:LR on B-oil.
+
+\textit{R2, chance baseline.} On the patchouli data and on B-coffee both families beat the null with $p=0.01$, the smallest value attainable with 99 permutations. On B-oil neither does ($p=0.64$ for A, $0.68$ for B), and on B-juice Framework B does not ($p=0.60$). The null F1 on B-oil averages 0.936 for A against an observed 0.940, so on data where most spectra are adulterated, F1 alone cannot show skill.
+
+\textit{R3, unseen low levels.} This test separates the families most clearly. Framework A keeps recall at 0.75--1.00 on unseen 0.5--2\% patchouli mixtures, whereas Framework B drops to 0.03 on P-GBO and 0.25 on P-CO. On the food data both lose recall at the two lowest levels of oil and coffee (0.32--0.55), and both stay high on juice (0.87--0.99). A classifier only needs low-level spectra to fall on the adulterated side of a boundary. A regressor must predict an authentic fraction outside its training range and then cross a threshold set close to 100\%; a likely reason for the failure is that its predictions for unseen small adulterations stay above $\tau$.
+
+\textit{R4, domain shift.} Transfer to an unseen adulterant favours Framework B, whose recall is higher in four of six patchouli pairs (Fig.~\ref{fig:r3r4}b). When a model trained on palm-oil mixtures meets castor-oil mixtures, B recalls 0.62 and A recalls 0.00. One explanation is that a classifier learns the bands of the adulterant it saw, whereas the regressor learns a loss of patchouli signal that any diluent produces. Leave-one-brand-out on the food data gives similar mean F1 for both families (0.914--0.992), with B lower on juice (0.914 against 0.969).
+
+\textit{R5, preprocessing mismatch.} Training with one preprocessing option and testing with another lowers mean F1 by 0.17--0.57 for both families, and the worst pair reaches F1 $=0$ in every case. Preprocessing is part of the fitted model and must be deployed with it.
+
+\textit{R6, repeated hold-out.} Ten grouped 70/30 hold-outs confirm the instability on the food data: Framework B on B-juice has mean F1 0.863, minimum F1 0.632 and minimum MCC $-0.097$.
+
+\textit{R7, perturbation.} A wavenumber shift of 2--4 channels (about 3.9--7.7 \wn{}) is the most damaging perturbation for 9 of the 12 pipelines. The worst case is Framework A on B-oil, whose F1 falls from 0.940 to 0.282 under a 2-channel shift. Noise, offset and scaling within the tested ranges cost much less.
+
+\subsection{Interpretability and a shortcut}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/interp.pdf}
+\caption{(a) Fifteen wavenumbers with the largest mean $|$SHAP$|$ for A:GB on P-GBO; grey bars lie in the \cotwo{} band. (b) Drop in F1 when one region of the test spectra is replaced by the training mean, for the representative pipelines on the patchouli data.}
+\label{fig:interp}
+\end{figure}
+
+Fig.~\ref{fig:interp} examines the perfect score of Framework A on P-GBO. Eleven of the fifteen wavenumbers with the largest mean $|$SHAP$|$ for the GB model lie between 2314 and 2370 \wn{}, the absorption band of atmospheric \cotwo{}, which carries no information about the oil. Occluding this band at test time lowers the F1 of Framework A's representative (RF, SNV, full spectrum) from 1.000 to 0.783. The PLS pipeline of Framework B loses nothing there and shows its largest drops in the C--H stretch (0.081), skeletal (0.073) and C--O (0.061) regions, where the oils differ chemically; its P-CO pipeline does lose 0.047 at the \cotwo{} band. Absorbance in this band reflects the difference in \cotwo{} in the optical path between background and sample scans. If pure and adulterated samples were measured in different sessions, the band can encode the session rather than the sample, which is a shortcut in the sense of \cite{geirhos2020}. Article A also examined this region and reported a smaller drop (1.000 to 0.976) after excluding it from training \cite{sufriadi2026}. That experiment measures whether a model can relearn without the band, whereas test-time occlusion measures how much the fitted model relies on it, which accounts for the larger drop here.
+
+\subsection{Error analysis}
+Errors concentrate in the minority pure class, and specificity is where the families differ most. On B-coffee, A:LR has a specificity of 0.800 against 1.000 for B:PLS; on B-juice, A:LR reaches 0.967 against 0.902 for B:RF. Under Article B's native hold-out, where one pure brand forms the entire pure test set, specificity on B-juice falls to 0.06--0.58 for all six B models while \R{} stays between 0.66 and 0.76: the regressors place unseen pure juice below the threshold. Five pure groups per food matrix are too few to learn the pure class across brands. A second source of error is the metric: on B-oil a detector with permuted labels already scores F1 0.936 (R2), which is why we treat MCC as the primary detection metric. A third source is any mismatch between training and test spectra, through preprocessing (R5) or wavenumber calibration (R7).
+
+Counting wins over 17 criteria per dataset (the detection metrics, fold SD of F1, interval width, permutation $Z$, R3--R7, time per fold and quantification \R{}) gives Framework A 66 wins, B 32 and 4 ties out of 102. On the patchouli data A wins 37 against 10 (4 ties); on the food data the count is closer, 29 against 22, and B wins on B-oil (9 to 8) and B-coffee (11 to 6). The count is descriptive, since most single criteria differ by less than their fold-to-fold spread.
+
+\section{Discussion}
+
+\textit{Why the results look like this.} Four factors account for most of what we observed. First, the fold structure limits statistical power. With ten outer folds whose test sets contain one pure group (foods) or four to five (patchouli), the variance between folds is large relative to the difference between families, so the corrected test cannot separate them. Second, the framing of the task sets the failure mode. Classification learns a boundary and extends it to lower concentrations along the same spectral direction, but not to new adulterants; regression learns an authentic-fraction axis that transfers across diluents but compresses small adulterations towards 100\%. Third, capacity beyond linear models adds cost without accuracy here. With about 100--330 training spectra per fold and absorbance that mixes close to linearly with concentration, LR and PLS rank first, and the CNN and KAN would need more data or a larger tuning budget to compete. Fourth, the \cotwo{} result shows that a perfect score can come from an acquisition artefact, which only an interpretability check revealed.
+
+\textit{Whether we got what we wanted.} Our goal was to establish whether the advantage that either article suggests is an algorithm effect. For average detection and quantification performance the answer is that no difference is detectable under leakage-free evaluation. This is weaker than proving equivalence, because the tests have low power with ten folds and six datasets. Where differences are clear, they appear in failure modes (R3, R4), in shortcut reliance and in cost. A practitioner choosing between the frameworks should therefore weigh the expected deployment risk (very low adulteration levels or unknown adulterants) and the compute budget; the reported F1 does not separate them.
+
+\textit{What we would do differently.} We would remove the \cotwo{} band from all pipelines by default and record the acquisition session so that it can be used as a grouping variable. We would give both families the same tuning budget, since A's tree ensembles and B's CNN dominate the run time while the cheap linear models perform best. We would also select each family's representative by nested CV rather than by mean outer F1, which adds a small optimistic bias that is equal for both families.
+
+\textit{Limitations.} Stress tests use frozen representative pipelines, so they describe those configurations rather than the variation that re-tuning would add. The food data have only five pure groups per matrix, and the 20 authentic patchouli spectra come from one source although each forms its own group, which may make the pure class of the P data look more varied than it is. The Nadeau--Bengio and Friedman tests have low power with $J=10$ and $N=6$, so non-significance does not establish equivalence. A-reg is our adaptation and not part of Article A. Run times come from one machine and would scale differently on a GPU.
+
+\section{Future Work}
+
+Four directions follow from the results. (i) A hybrid detector that flags a sample when either the classifier or the regression threshold fires could combine A's sensitivity to low levels with B's transfer to unseen adulterants; it should be tested under the same R3 and R4 protocols. (ii) Bayesian comparison with a region of practical equivalence \cite{benavoli2017} would let us state whether the frameworks are equivalent, not only that they are not detectably different. (iii) More pure samples per brand and one-class models of the authentic material would address the specificity errors that dominate the food data. (iv) Training-time augmentation with small wavenumber shifts, or calibration transfer between instruments, would target the most damaging perturbation found in R7. Running the neural models on a GPU with an equal tuning budget would complete the cost comparison.
+
+\section{Conclusion}
+
+We swapped two published ATR-FTIR adulteration frameworks across each other's datasets under one leakage-free grouped protocol. Framework A's classical classifiers give the higher mean F1 on four of six datasets, but no family-level difference in detection or quantification is significant after correction, and across ten models only logistic regression and SVR differ beyond the Nemenyi critical difference. The frameworks differ in how they fail: classification keeps recall at unseen low levels, regression transfers better to unseen adulterants, and both are sensitive to wavenumber shifts. One perfect score relied on the atmospheric \cotwo{} band. The cheapest linear models matched or beat neural models that cost up to about 660 times more per fold. Reported scores from single-dataset studies should therefore be read as properties of a pipeline and a dataset together, and comparisons between frameworks need shared folds, corrected tests, stress tests and shortcut checks.
+
+\appendices
+
+\section{Code, Data and Reproducibility}
+\label{app:code}
+
+All code, outputs and source articles of this project are in our GitHub repository:\\
+\url{https://github.com/barata90/TugasPDSAIKelompok1}\\
+The repository holds the processing notebook (\texttt{Notebook Pengolahan/}), the full outputs of the FULL run (\texttt{(Output Pengolahan) swap\_outputs\_FULL/}, with the result workbook \texttt{swap\_results\_FULL.xlsx}, figures and tables T00--T21 from which every number in this paper is taken) and the two compared articles. The food data and the reference code of Framework B come from the public repository of Article B \cite{batayhi2026code}.
+
+The FULL configuration uses 2 repeats $\times$ 5 outer folds, 3 inner folds, 3 repeats $\times$ 5 folds for B's preprocessing proxy, 99 permutations, 2000 bootstrap resamples, 10 hold-outs and seed 42. Software: Python 3.11.14, numpy, pandas, scipy, scikit-learn 1.6.1 \cite{pedregosa2011}, PyTorch 2.9.1 \cite{paszke2019}, pykan 0.2.8, shap, joblib (4 workers) and matplotlib. Tables~\ref{tab:grids} and~\ref{tab:reps} give the hyperparameter grids and the representative pipelines used in the stress tests.
+
+\begin{table}[h]
+\centering
+\caption{Hyperparameter grids (inner group-stratified 3-fold CV).}
+\label{tab:grids}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lp{0.74\columnwidth}@{}}
+\toprule
+Model & Grid and fixed settings \\
+\midrule
+A:LR & $C\in\{0.01,0.1,1,10\}$ \\
+A:kNN & $k\in\{3,5,7,9\}\times$ weights $\in\{$uniform, distance$\}$ \\
+A:RF & 300 trees; max depth $\in\{5,10,\text{None}\}\times$ min leaf $\in\{1,2\}$ \\
+A:GB & 200 trees; depth $\in\{3,5\}\times$ learning rate $\in\{0.05,0.1\}$ \\
+A-reg & Ridge $\alpha\in\{0.1,1,10,100\}$; kNN-R, RF-R, GB-R as above \\
+B:PLS & components $\in\{8,12,16,20\}$ \\
+B:SVR & RBF; $C\in\{1,10,100\}\times\gamma\in\{\text{scale},0.05\}$; 12 PLS scores \\
+B:RF & 300 trees; depth $\in\{\text{None},10,20\}$; 12 PLS scores \\
+B:MLP & hidden $\in\{(128,64),(64,32)\}\times$ PLS scores $\in\{8,12,16\}$; 200 epochs, Adam (lr $10^{-3}$, weight decay $10^{-4}$), batch normalization, dropout 0.1 \\
+B:CNN & channels $\in\{(8,16),(16,32),(32,64)\}\times$ lr $\in\{10^{-3},3\cdot10^{-4}\}$; 150 epochs; conv (kernel 7, stride 2), conv (kernel 5, stride 2), adaptive average pooling to 8 \\
+B:KAN & width (3), grid 5, spline order 3; PLS scores $\in\{8,12,16\}$; Adam lr 0.005, batch 128, $\lambda=0.001$, 300 steps \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\caption{Representative pipelines frozen for the stress tests.}
+\label{tab:reps}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Dataset & Framework A & Framework B \\
+\midrule
+P-GBO & RF, SNV, Full; depth 5, min leaf 1 & PLS, SG1; 8 components \\
+P-CO & kNN, Raw, Full; $k=3$, uniform & RF, SNV+SG1; depth None \\
+P-PMO & LR, Raw, Full; $C=0.01$ & RF, MSC; depth None \\
+B-oil & LR, MSC, FP; $C=0.1$ & MLP, SNV; (64,32), 8 scores \\
+B-coffee & LR, SG1, FP; $C=1$ & PLS, SNV; 8 components \\
+B-juice & LR, SG1, Full; $C=1$ & RF, SNV+SG1; depth None \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
