@@ -8,7 +8,7 @@ Final project of Group 1 for the course *Pemrograman Data Sains untuk Kecerdasan
 - **Processing notebook:** [Notebook Pengolahan](Notebook%20Pengolahan)
 - **Full outputs (tables, figures, workbook):** [(Output Pengolahan) swap_outputs_FULL](%28Output%20Pengolahan%29%20swap_outputs_FULL)
 <!-- Presentation video: add the YouTube link on the next line after uploading -->
-<!-- - **Presentation video:** https://youtu.be/... -->
+<!-- - **Presentation video:** https://youtu.be/rE3WWTcJyaM -->
 
 ## What this project does
 
