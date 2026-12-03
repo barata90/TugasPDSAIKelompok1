@@ -1,0 +1,69 @@
+cff-version: 1.2.0
+message: "If you use this repository, please cite it as below, together with the two compared articles."
+title: "Separating Algorithm Effects from Dataset Effects: A Leakage-Free Method-Swap Benchmark of Machine Learning and Deep Learning Pipelines for ATR-FTIR Adulteration Detection"
+type: software
+authors:
+  - family-names: "Barata"
+    given-names: "Amrin"
+    affiliation: "Universitas Syiah Kuala"
+  - family-names: "Hasan"
+    given-names: "Khaidir"
+    affiliation: "Universitas Syiah Kuala"
+repository-code: "https://github.com/barata90/TugasPDSAIKelompok1"
+date-released: "2026-12-03"
+keywords:
+  - ATR-FTIR
+  - adulteration detection
+  - data leakage
+  - grouped cross-validation
+  - Kolmogorov-Arnold network
+  - model comparison
+references:
+  - type: article
+    title: "Interpretable machine learning and FT-IR spectroscopy for targeted patchouli oil adulteration detection"
+    authors:
+      - family-names: "Sufriadi"
+        given-names: "Elly"
+      - family-names: "Imran"
+        given-names: "Vattany Al-Asra"
+      - family-names: "Lelifajri"
+        given-names: "Lelifajri"
+      - family-names: "Barata"
+        given-names: "Amrin"
+      - family-names: "Sulthanah"
+        given-names: "Hilmi"
+      - family-names: "Irvanizam"
+        given-names: "Irvanizam"
+      - family-names: "Idroes"
+        given-names: "Rinaldi"
+    journal: "Microchemical Journal"
+    volume: 227
+    start: "118756"
+    year: 2026
+    doi: "10.1016/j.microc.2026.118756"
+  - type: article
+    title: "An Interpretable Kolmogorov-Arnold Network for FTIR Detection and Quantification of Adulteration Across Diverse Food Matrices"
+    authors:
+      - family-names: "Batayhi"
+        given-names: "Abdulhamid"
+      - family-names: "Özgölet"
+        given-names: "Muhammed"
+      - family-names: "Sağdıç"
+        given-names: "Osman"
+    journal: "Foods"
+    volume: 15
+    issue: "17"
+    start: "2949"
+    year: 2026
+    doi: "10.3390/foods15172949"
+  - type: software
+    title: "kan-ftir-food-adulteration: interpretable Kolmogorov-Arnold networks for FTIR food-adulteration analysis"
+    authors:
+      - family-names: "Batayhi"
+        given-names: "Abdulhamid"
+      - family-names: "Özgölet"
+        given-names: "Muhammed"
+      - family-names: "Arici"
+        given-names: "Muhammet"
+    version: "1.0.0"
+    repository-code: "https://github.com/abdulhamidbatayhi123/kan-ftir-food-adulteration"

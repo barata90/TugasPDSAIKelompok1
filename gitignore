@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Notebook run artefacts (cache and trial runs)
+**/swap_outputs_*/cache/
+swap_outputs_TEST/
+swap_outputs_FAST/
+kan-ftir-food-adulteration/
+
+# Patchouli raw data (not distributed in this repository)
+20260328_Data_Adulteration_GBO.xlsx
+20260328_Data_Adulteration_CO.xlsx
+20260329_Data_Adulteration_PMO.xlsx
+
+# LaTeX build files
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+
+# Operating system
+.DS_Store
+Thumbs.db

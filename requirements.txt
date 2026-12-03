@@ -1,0 +1,15 @@
+# Python 3.11. Pinned versions are the ones recorded in the FULL run of the notebook.
+numpy
+pandas
+scipy
+scikit-learn==1.6.1
+matplotlib
+openpyxl
+joblib
+torch==2.9.1
+pykan==0.2.8
+pyyaml
+tqdm
+sympy
+shap
+jupyterlab
